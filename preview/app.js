@@ -25,6 +25,7 @@ let page=0, activeMission=3, focusStudent='', data, busy=false, refreshVersion=0
 let syncTimer, syncing=false;
 let nextFullView=0;
 let search='',filter='all',sort='number',missionFilter='all';
+let composingSearch=false;
 const chosen=new Set();
 let noticeTimer;
 function notify(message){
@@ -239,7 +240,8 @@ function helper(){
 function render(preserve=false){
   const previous=$('#search');
   const hadFocus=previous&&document.activeElement===previous;
-  const cursor=hadFocus?previous.selectionStart:null;
+  if(hadFocus&&composingSearch)return;
+  const selection=hadFocus?[previous.selectionStart,previous.selectionEnd,previous.selectionDirection]:null;
   const opened=preserve&&$('#hint1')?.open;
   const second=preserve&&$('#hint2')?.open;
   const unlocked=preserve&&$('#hint2')?.hidden===false;
@@ -249,7 +251,11 @@ function render(preserve=false){
   document.body.classList.toggle('helper',(session?.user?.role||role)==='helper');
   document.body.classList.toggle('student-view',Boolean(data&&session?.user.role==='student'));
   root.innerHTML=!session?login():!data?'<p class="panel">불러오는 중… '+cmd('다시 불러오기','refresh')+' '+cmd('로그아웃','logout')+'</p>':session.user.role==='helper'?helper():student();
-  if(hadFocus&&$('#search')){$('#search').focus();$('#search').setSelectionRange(cursor,cursor);}
+  const nextSearch=$('#search');
+  if(selection&&nextSearch){
+    nextSearch.focus({preventScroll:true});
+    nextSearch.setSelectionRange(...selection);
+  }
   const nextUrl=$('.submission input');
   if(url&&nextUrl&&!nextUrl.disabled){
     nextUrl.value=url.value;
@@ -324,7 +330,20 @@ root.addEventListener('click',e=>{
     }
   });
 });
-root.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;render();}});
+root.addEventListener('compositionstart',e=>{
+  if(e.target.id==='search')composingSearch=true;
+});
+root.addEventListener('compositionend',e=>{
+  if(e.target.id!=='search')return;
+  composingSearch=false;
+  search=e.target.value;
+  render();
+});
+root.addEventListener('input',e=>{
+  if(e.target.id!=='search'||e.isComposing||composingSearch||search===e.target.value)return;
+  search=e.target.value;
+  render();
+});
 root.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='auto'){auto=t.checked;scheduleSync();return;}
